@@ -120,44 +120,44 @@ def apply_calibration(raw):
 
 # add: draw centered view (shows coordinates relative to center)
 def draw_center_generic(idx, draw_tag, raw_axes):
-	# compute mapped values without center/invert to compute relative to center mapped
-	mapped_base = map_raw(raw_axes, apply_center=False, apply_invert=False)
-	# compute center mapped per-axis
+	# compute mapped values WITH center and inversion applied so calibrated center maps to midpoint
+	mapped_centered = map_raw(raw_axes, apply_center=True, apply_invert=True)
+	# compute where cal_center maps to (should be midpoint when center_enabled)
 	center_mapped = [None]*4
 	for i in range(4):
 		if cal_center[i] is not None:
-			# map that single center raw value using min/max only (no center/invert)
-			center_mapped[i] = None
 			try:
 				mn = cal_min[i]
 				mx = cal_max[i]
 				if mx != mn and cal_center[i] is not None:
-					center_mapped[i] = int((cal_center[i] - mn) / (mx - mn) * AXIS_MAX)
+					# apply same mapping rules (including invert) to the stored center value
+					val = int((cal_center[i] - mn) / (mx - mn) * AXIS_MAX)
+					if invert[i]:
+						val = AXIS_MAX + AXIS_MIN - val
+					center_mapped[i] = max(AXIS_MIN, min(AXIS_MAX, val))
 			except Exception:
 				center_mapped[i] = None
-	# compute relative values (mapped - center_mapped), fallback to midpoint if center unset
+
+	# midpoint in mapped space
 	mid = (AXIS_MAX + AXIS_MIN)//2
-	rel_x = 0
-	rel_y = 0
-	cx = mid
-	cy = mid
-	if center_mapped[idx] is not None:
-		cx = center_mapped[idx]
-	if center_mapped[idx+1] is not None:
-		cy = center_mapped[idx+1]
-	rel_x = mapped_base[idx] - cx
-	rel_y = mapped_base[idx+1] - cy
+	# relative values are simply mapped_centered minus midpoint (center will be at midpoint when enabled)
+	rel_x = mapped_centered[idx] - mid
+	rel_y = mapped_centered[idx+1] - mid
 	# convert to pixels: rel normalized by half range
 	half_range = (AXIS_MAX - AXIS_MIN) / 2.0
 	pixel_x = int(SQUARE_SIZE/2 + (rel_x / half_range) * (SQUARE_SIZE/2))
 	pixel_y = int(SQUARE_SIZE/2 - (rel_y / half_range) * (SQUARE_SIZE/2))  # invert Y for screen coords
+
 	# draw
-	dpg.delete_item(draw_tag, children_only=True)
+	try:
+		dpg.delete_item(draw_tag, children_only=True)
+	except Exception:
+		pass
 	dpg.draw_rectangle((0, 0), (SQUARE_SIZE, SQUARE_SIZE), color=(230,230,230,255), parent=draw_tag)
-	# draw center cross
+	# center cross (center of square)
 	dpg.draw_line((SQUARE_SIZE/2 - 6, SQUARE_SIZE/2), (SQUARE_SIZE/2 + 6, SQUARE_SIZE/2), color=(150,150,150,255), parent=draw_tag)
 	dpg.draw_line((SQUARE_SIZE/2, SQUARE_SIZE/2 - 6), (SQUARE_SIZE/2, SQUARE_SIZE/2 + 6), color=(150,150,150,255), parent=draw_tag)
-	# draw center marker if set
+	# center marker (always drawn at square center if a center is set)
 	if center_mapped[idx] is not None or center_mapped[idx+1] is not None:
 		dpg.draw_circle((SQUARE_SIZE/2, SQUARE_SIZE/2), 4, color=(200,80,80,255), fill=(200,80,80,120), parent=draw_tag)
 	# draw relative position
@@ -258,7 +258,7 @@ def main():
 	dpg.create_viewport(title='Joystick Preview', width=1500, height=500)
 
 	# Raw window (top-level)
-	with dpg.window(label="Raw", tag="win_raw", width=360, height=420, pos=(10, 10)):
+	with dpg.window(label="Raw", tag="win_raw", width=360, height=840, pos=(10, 10)):
 		dpg.add_text("Raw", bullet=False)
 		dpg.add_text("Raw axes below", tag="axes_text_raw")
 		with dpg.drawlist(width=SQUARE_SIZE, height=SQUARE_SIZE+40, tag="raw_draw_0"):
@@ -300,7 +300,7 @@ def main():
 			dpg.add_button(label="Clear Centers", callback=lambda s,a,u: clear_centers())
 
 	# Processed window (top-level)
-	with dpg.window(label="Processed", tag="win_proc", width=340, height=420, pos=(770, 10)):
+	with dpg.window(label="Processed", tag="win_proc", width=340, height=840, pos=(770, 10)):
 		dpg.add_text("Processed", bullet=False)
 		dpg.add_text("Processed axes below", tag="axes_text_proc")
 		with dpg.drawlist(width=SQUARE_SIZE, height=SQUARE_SIZE+40, tag="proc_draw_0"):
@@ -309,7 +309,7 @@ def main():
 			pass
 
 	# Centered window (top-level) - shows centers and relative coordinates
-	with dpg.window(label="Centered", tag="win_center", width=360, height=420, pos=(1120, 10)):
+	with dpg.window(label="Centered", tag="win_center", width=360, height=840, pos=(1120, 10)):
 		dpg.add_text("Centered view (relative to selected centers)", bullet=False)
 		dpg.add_text("", tag="center_text")  # used if you want textual summary later
 		with dpg.drawlist(width=SQUARE_SIZE, height=SQUARE_SIZE+40, tag="center_draw_0"):
