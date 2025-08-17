@@ -207,12 +207,13 @@ def main():
     signal.signal(signal.SIGTERM, _signal_handler)
 
     print(f"Started forwarding serial {port} @ {baud}. Press Ctrl-C to stop.")
+    print("PPS: 0")
     try:
         # Print PPS every second until stopped
         while not stop_event.is_set():
             time.sleep(1.0)
             pps = serial_handler.pop_packet_count()
-            print(f"PPS: {pps}")
+            print(f"\rPPS: {pps}", end="", flush=True)
     except KeyboardInterrupt:
         pass
     finally:
